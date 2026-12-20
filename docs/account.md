@@ -327,6 +327,67 @@ Confirm as in [3D Secure in the App](checkout.md#3d-secure-in-the-app); a new ca
 
 A declined card isn't an error: it comes back as a failed result, as at checkout.
 
+## Saved Payment Methods
+
+> Requires CoCart Plus. The customer must be logged in.
+
+The payment methods the customer has saved, for every gateway, managed without placing an order. `getPaymentMethods()` returns them as a list, empty when there are none:
+
+```kotlin
+client.account().getPaymentMethods().toList().forEach { item ->
+    val method = item as Map<*, *>
+    method["id"]                    // 42
+    method["payment_method"]        // "stripe"
+    method["payment_method_title"]  // "Credit card"
+    method["label"]                 // "Visa ending in 4242 (expires 12/30)"
+    method["expires"]               // "12/2030", or null
+    method["is_default"]
+    method["allowed_actions"]       // ["set_default", "delete"]: what the customer can do with it now
+}
+
+client.account().setDefaultPaymentMethod(42) // result.code "default_payment_method_set"
+client.account().deletePaymentMethod(42)     // result.code "payment_method_deleted"
+```
+
+The last two return the payment method, with what happened in `result`. Show the customer its `message`: when a subscription moves to another payment method, it says so.
+
+### Add a Payment Method
+
+Only offer it for gateways with `supports.add_payment_method` in the checkout's [payment methods](checkout.md#saved-payment-methods); it is always `false` for a guest. Send the same `payment_data` as at checkout, from the [Quick Start](checkout.md#quick-start) (nothing is charged). A card may need 3D Secure, so `addPaymentMethod()` returns the same [`CheckoutResult`](checkout.md#reading-the-result) as checkout:
+
+```kotlin
+val result = client.account().addPaymentMethod(mapOf(
+    "payment_method" to "stripe",
+    "payment_data" to mapOf("wc-stripe-payment-method" to paymentMethod.id),
+    "is_default" to true, // optional
+))
+
+when {
+    result.isComplete -> {
+        // code "payment_method_added"
+        result.paymentMethodId         // 42
+        result.response.get("label")   // "Visa ending in 4242 (expires 12/30)"
+    }
+    result.needsConfirmation -> confirmCard(result) // then call addPaymentMethod() again with the same input
+    result.needsRedirect -> openOffSite(result.redirectUrl!!) // then call addPaymentMethod() again with the same input
+    result.isPending -> { /* Not confirmed yet: getPaymentMethods() shows it once it is. */ }
+    else -> showError(result.message)
+}
+```
+
+Confirm as in [3D Secure in the App](checkout.md#3d-secure-in-the-app). The customer's first payment method is always their default, and some gateways make every new one the default: `is_default` in the response says.
+
+| Code | HTTP | Meaning |
+|---|---|---|
+| `cocart_invalid_payment_method` | 400 | The gateway isn't available |
+| `cocart_add_payment_method_unsupported` | 400 | The gateway only saves payment methods at checkout, if at all |
+| `cocart_payment_method_not_found` | 404 | No such saved payment method for this customer |
+| `cocart_payment_method_cannot_be_deleted` | 409 | It is in use, e.g. by a subscription |
+| `cocart_payment_in_progress` | 409 | Another one is still being added |
+| `cocart_rate_limit_exceeded` | 429 | Less than 20 seconds since the last one; `data.retry_after` in the response gives the seconds to wait. Sending the same request again after 3D Secure doesn't count |
+
+A declined card isn't an error: it comes back as a failed result, as at checkout.
+
 ## Order Withdrawal
 
 Submits a right-of-withdrawal request (WooCommerce's order withdrawal feature, WooCommerce 11.1+). No login needed; the response is the same whether or not the order matched, with `withdrawal_requested` in `result` and the email the acknowledgement went to:

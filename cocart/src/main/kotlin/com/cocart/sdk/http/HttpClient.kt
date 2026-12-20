@@ -414,9 +414,11 @@ class HttpClient(
             val msg = "$method ${routePath(url)}: $apiMessage$codeLabel"
             val ex = when {
                 responseCode == 429 -> {
-                    // CoCart Plus sends `RateLimit-Retry-After`; a proxy may send `Retry-After`.
+                    // CoCart Plus sends `RateLimit-Retry-After`; a proxy may send `Retry-After`. Adding a
+                    // payment method too soon only says it in the body (`data.retry_after`).
                     val retryAfter = (response.header("RateLimit-Retry-After") ?: response.header("Retry-After"))
                         ?.trim()?.toLongOrNull()
+                        ?: ((parsedBody["data"] as? Map<*, *>)?.get("retry_after") as? Number)?.toLong()
                     RateLimitException(msg, retryAfter, parsedBody)
                 }
                 code == "cocart_2fa_required" -> {

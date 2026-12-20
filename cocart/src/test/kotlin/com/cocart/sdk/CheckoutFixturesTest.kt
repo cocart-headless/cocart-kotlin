@@ -29,7 +29,7 @@ class CheckoutFixturesTest {
     fun `every shared checkout fixture`() = runTest {
         val dir = File(javaClass.classLoader!!.getResource("fixtures/checkout")!!.toURI())
         val files = dir.listFiles { f -> f.extension == "json" }!!.sortedBy { it.name }
-        assertEquals(53, files.size)
+        assertEquals(63, files.size)
 
         val failures = mutableListOf<String>()
         for (file in files) {
@@ -65,7 +65,8 @@ class CheckoutFixturesTest {
                     "method" to r.method,
                     "path" to r.path.removePrefix("/wp-json/"),
                     "query" to query(r.query),
-                    "body" to if (r.body.isEmpty()) null else toKotlin(JSONObject(r.body))
+                    // A POST without a body is sent as `{}`.
+                    "body" to if (r.body.isEmpty() || r.body == "{}") null else toKotlin(JSONObject(r.body))
                 )
             }
             assertEquals("requests", exchanges.map { (it as Map<*, *>)["request"] }, seen)
@@ -124,7 +125,15 @@ class CheckoutFixturesTest {
         fun str(i: Int) = args[i] as String
 
         if (call["target"] == "account") {
-            return client.account().updateSubscriptionPaymentMethod(num(0), obj(1))
+            val account = client.account()
+            return when (call["method"]) {
+                "updateSubscriptionPaymentMethod" -> account.updateSubscriptionPaymentMethod(num(0), obj(1))
+                "getPaymentMethods" -> account.getPaymentMethods()
+                "addPaymentMethod" -> account.addPaymentMethod(obj(0))
+                "deletePaymentMethod" -> account.deletePaymentMethod(num(0))
+                "setDefaultPaymentMethod" -> account.setDefaultPaymentMethod(num(0))
+                else -> error("unknown account method ${call["method"]}")
+            }
         }
 
         val checkout = client.checkout()
@@ -164,6 +173,7 @@ class CheckoutFixturesTest {
         "orderNumber" -> result.orderNumber
         "orderStatus" -> result.orderStatus
         "subscriptionId" -> result.subscriptionId
+        "paymentMethodId" -> result.paymentMethodId
         "redirectUrl" -> result.redirectUrl
         "clientSecret" -> result.clientSecret
         "intentType" -> result.intentType

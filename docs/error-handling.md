@@ -85,7 +85,7 @@ And these methods:
 
 | Property | Type | Description |
 |---|---|---|
-| `retryAfter` | `Long?` | Seconds to wait before retrying, from the `RateLimit-Retry-After` header CoCart Plus sends, or `Retry-After` |
+| `retryAfter` | `Long?` | Seconds to wait before retrying, from the `RateLimit-Retry-After` header CoCart Plus sends, or `Retry-After`, or `data.retry_after` in the response |
 
 `TwoFactorAuthRequiredException` also provides:
 

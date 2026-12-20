@@ -56,7 +56,7 @@ class PlusHardeningTest {
 
     @Test
     fun `waits as long as RateLimit-Retry-After says before retrying a 429`() = runTest {
-        server.enqueue(reply(429, """{"code":"cocart_rate_limited","message":"Slow down"}""").addHeader("RateLimit-Retry-After", "7"))
+        server.enqueue(reply(429, """{"code":"cocart_rate_limit_exceeded","message":"Slow down"}""").addHeader("RateLimit-Retry-After", "7"))
         server.enqueue(reply(200, """{"items":[]}"""))
 
         client(CoCartOptions(maxRetries = 1)).post("cart/add-item", mapOf("id" to "1"))
@@ -73,6 +73,15 @@ class PlusHardeningTest {
         client(CoCartOptions(maxRetries = 1)).post("cart/add-item", mapOf("id" to "1"))
 
         assertEquals(3000L, testScheduler.currentTime)
+    }
+
+    @Test
+    fun `a rate limit reads the wait from the body without a header`() = runTest {
+        server.enqueue(reply(429, """{"code":"cocart_rate_limit_exceeded","message":"Too soon.","data":{"status":429,"retry_after":20}}"""))
+
+        val e = caught { client(CoCartOptions(maxRetries = 0)).postRaw("cocart/v2/my-account/payment-methods") }
+
+        assertEquals(20L, (e as com.cocart.sdk.errors.RateLimitException).retryAfter)
     }
 
     @Test
@@ -192,7 +201,7 @@ class PlusHardeningTest {
 
     @Test
     fun `a CoCart Plus request is never sent again`() = runTest {
-        server.enqueue(reply(429, """{"code":"cocart_rate_limited"}""").addHeader("RateLimit-Retry-After", "1"))
+        server.enqueue(reply(429, """{"code":"cocart_rate_limit_exceeded"}""").addHeader("RateLimit-Retry-After", "1"))
         server.enqueue(reply(200))
 
         val e = caught { client(CoCartOptions(maxRetries = 2)).postRaw("cocart/v2/checkout", mapOf("payment_method" to "cod")) }

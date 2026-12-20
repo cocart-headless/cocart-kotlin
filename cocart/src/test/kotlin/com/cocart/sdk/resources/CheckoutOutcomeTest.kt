@@ -130,7 +130,7 @@ class CheckoutOutcomeTest {
     fun `an error the store answered with is kept`() = runTest {
         server.enqueue(
             MockResponse().setResponseCode(400)
-                .setBody("""{"code":"cocart_cant_checkout_empty_cart","message":"Cannot checkout with empty cart.","data":{"status":400}}""")
+                .setBody("""{"code":"cocart_cart_empty","message":"Cannot checkout with empty cart.","data":{"status":400}}""")
         )
 
         try {
@@ -138,7 +138,7 @@ class CheckoutOutcomeTest {
             fail("The error should reach the caller")
         } catch (e: CoCartException) {
             assertFalse(e is CheckoutOutcomeUnknownException)
-            assertEquals("cocart_cant_checkout_empty_cart", e.errorCode())
+            assertEquals("cocart_cart_empty", e.errorCode())
         }
     }
 }

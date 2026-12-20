@@ -4,7 +4,8 @@ import com.cocart.sdk.http.CoCartResponse
 
 /**
  * The outcome of a call that takes payment: placing an order, paying for an unpaid order,
- * returning from an off-site step, or changing a subscription's payment method (CoCart Plus 2.0).
+ * returning from an off-site step, changing a subscription's payment method, or saving a payment
+ * method to the customer's account (CoCart Plus 2.0).
  *
  * Read from the response's `result`. A declined card is a result ([isFailed]), not an
  * exception: exceptions are kept for requests the store refuses before it tries to take payment.
@@ -15,13 +16,13 @@ import com.cocart.sdk.http.CoCartResponse
 class CheckoutResult private constructor(
     /**
      * `result.code`, as sent: `order_placed`, `action_required`, `payment_pending`,
-     * `payment_failed`, or `payment_method_changed` for a subscription. A value a store or
-     * gateway adds comes through as it is.
+     * `payment_failed`, `payment_method_changed` for a subscription, or `payment_method_added` for
+     * a saved payment method. A value a store or gateway adds comes through as it is.
      */
     val code: String,
     /**
-     * The document returned (`object`): `order`, or `subscription` after a subscription's payment
-     * method change. Named `objectType` because `object` is a Kotlin keyword.
+     * The document returned (`object`): `order`, `subscription` after a subscription's payment
+     * method change, or `saved_payment_method` after adding one. Named `objectType` because `object` is a Kotlin keyword.
      */
     val objectType: String?,
     /** The order's ID, when the document is an order. */
@@ -34,6 +35,8 @@ class CheckoutResult private constructor(
     val orderStatus: String?,
     /** The subscription's ID, when the document is a subscription. */
     val subscriptionId: Int?,
+    /** The saved payment method's ID, when the document is one. `null` until it is saved. */
+    val paymentMethodId: Int?,
     /**
      * Where to send the customer: the off-site step when [needsRedirect], otherwise the page to
      * show once the payment is done (the order-received page, or the gateway's own). Only ever an
@@ -58,12 +61,12 @@ class CheckoutResult private constructor(
     val actionType: String?,
     /** What the action needs, e.g. `client_secret` or `redirect`. */
     val actionData: Map<String, Any?>?,
-    /** The raw response: the order, or the subscription. */
+    /** The raw response: the order, the subscription, or the saved payment method. */
     val response: CoCartResponse
 ) {
-    /** Paid, nothing to pay, or held for review or offline payment: the order is placed (or the subscription's payment method changed). */
+    /** Paid, nothing to pay, or held for review or offline payment: the order is placed (or the subscription's payment method changed, or the payment method was saved). */
     val isComplete: Boolean
-        get() = (code == "order_placed" || code == "payment_method_changed") && actionType == null
+        get() = code in setOf("order_placed", "payment_method_changed", "payment_method_added") && actionType == null
 
     /**
      * The order is placed but not paid yet: the customer pays outside the checkout. With
@@ -94,7 +97,8 @@ class CheckoutResult private constructor(
     /** Leaves out [clientSecret], [orderKey], [redirectUrl], [actionData] and the response, so printing or logging a result doesn't expose them. */
     override fun toString(): String =
         "CheckoutResult(code=$code, objectType=$objectType, orderId=$orderId, orderNumber=$orderNumber, " +
-            "orderStatus=$orderStatus, subscriptionId=$subscriptionId, actionType=$actionType, errorCode=$errorCode)"
+            "orderStatus=$orderStatus, subscriptionId=$subscriptionId, paymentMethodId=$paymentMethodId, " +
+            "actionType=$actionType, errorCode=$errorCode)"
 
     companion object {
         /** Reads the document a call that takes payment returns, with what the payment did in `result`. */
@@ -105,7 +109,7 @@ class CheckoutResult private constructor(
             val actionData = map(action?.get("data"))
             val error = map(result["error"])
             val objectType = text(data["object"])
-            val isOrder = objectType != "subscription"
+            val isOrder = objectType != "subscription" && objectType != "saved_payment_method"
             // A missing code is read as a failure: never as "complete".
             val code = text(result["code"]) ?: "payment_failed"
             val status = map(data["status"])
@@ -119,7 +123,8 @@ class CheckoutResult private constructor(
                 orderKey = if (isOrder) text(data["key"]) else null,
                 orderNumber = if (isOrder) number else null,
                 orderStatus = if (isOrder) text(status?.get("code")) else null,
-                subscriptionId = if (isOrder) null else integer(data["id"]),
+                subscriptionId = if (objectType == "subscription") integer(data["id"]) else null,
+                paymentMethodId = if (objectType == "saved_payment_method") integer(data["id"]) else null,
                 redirectUrl = if (code == "action_required") {
                     offSite ?: webUrl(result["redirect_url"])
                 } else {

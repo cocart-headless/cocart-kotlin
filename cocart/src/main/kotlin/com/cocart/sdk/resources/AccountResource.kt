@@ -221,6 +221,44 @@ class AccountResource(
             http.postRaw("$base/subscriptions/$id/$action", body)
         }
 
+    // --- Saved payment methods (CoCart Plus) ---
+
+    /** The customer's saved payment methods, for every gateway, as a list (read it with `toList()`). */
+    suspend fun getPaymentMethods(): CoCartResponse = wrapPluginError {
+        http.getRaw("$base/payment-methods")
+    }
+
+    /**
+     * Save a payment method to the customer's account without an order: `payment_method` (gateway
+     * ID, e.g. `stripe`), `payment_data` (the same as at checkout, e.g.
+     * `mapOf("wc-stripe-payment-method" to paymentMethod.id)`), and optionally `is_default`. The
+     * gateway must support it (`supports.add_payment_method` in `checkout().getPaymentMethods()`).
+     *
+     * Returns a [CheckoutResult], read as at checkout: `isComplete` once saved
+     * (`payment_method_added`, with `paymentMethodId`); on `needsConfirmation`, confirm
+     * `clientSecret` with the gateway's SDK and call again with the same input; on `needsRedirect`,
+     * send the customer to `redirectUrl`, and call again with the same input when they come back.
+     * A declined card is a failed result, not an exception. Adding another too soon is
+     * `429 cocart_rate_limit_exceeded`.
+     */
+    suspend fun addPaymentMethod(data: Map<String, Any?>): CheckoutResult =
+        CheckoutResult.fromResponse(
+            wrapPluginError { http.postRaw("$base/payment-methods", withPaymentDataPairs(data)) }
+        )
+
+    /**
+     * Delete a saved payment method. Returns it as it was, with `payment_method_deleted` in
+     * `result`. One a subscription still needs is `409 cocart_payment_method_cannot_be_deleted`.
+     */
+    suspend fun deletePaymentMethod(id: Int): CoCartResponse = wrapPluginError {
+        http.deleteRaw("$base/payment-methods/$id")
+    }
+
+    /** Make a saved payment method the customer's default. Returns it, with `default_payment_method_set` in `result`. */
+    suspend fun setDefaultPaymentMethod(id: Int): CoCartResponse = wrapPluginError {
+        http.postRaw("$base/payment-methods/$id/default")
+    }
+
     // --- Order withdrawal (CoCart Plus) ---
 
     /**
