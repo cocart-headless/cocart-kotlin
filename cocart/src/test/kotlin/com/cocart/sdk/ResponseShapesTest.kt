@@ -93,8 +93,8 @@ class ResponseShapesTest {
 
     @Test
     fun `getExtensions`() {
-        val r = response("""{"extensions":{"recurring_totals":{"abc":{"totals":{"period":"/ month"}}}}}""")
-        assertTrue(r.getExtensions().containsKey("recurring_totals"))
+        val r = response("""{"extensions":{"recurring_totals":[{"key":"1_month","item_key":"abc","totals":{"period":"/ month"}}]}}""")
+        assertEquals(1, (r.getExtensions()["recurring_totals"] as List<*>).size)
         assertEquals(emptyMap<String, Any?>(), response("""{"extensions":[]}""").getExtensions())
         assertEquals(emptyMap<String, Any?>(), recordedCart().getExtensions())
     }
